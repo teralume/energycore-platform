@@ -14,6 +14,7 @@ public class TestContext {
     public Long lastCreatedId;
     public boolean iamScenario;
     public final Map<String, Long> ids = new HashMap<>();
+    public final Map<String, String> values = new HashMap<>();
 
     public void resetScenario() {
         jwtToken = null;
@@ -22,5 +23,6 @@ public class TestContext {
         lastCreatedId = null;
         iamScenario = false;
         ids.clear();
+        values.clear();
     }
 }

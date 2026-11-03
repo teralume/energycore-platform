@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   verify:
+    name: CI - Tests and container build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -19,20 +20,26 @@ jobs:
           java-version: "17"
           cache: maven
       - run: chmod +x mvnw
-      - name: Unit, integration, and BDD acceptance tests
+      - name: Run JUnit and Cucumber acceptance tests
         run: ./mvnw --batch-mode --no-transfer-progress verify
-      - name: Build container contract
+      - name: Preserve test reports even on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: energycore-platform-test-reports-${{ github.sha }}
+          path: target/surefire-reports
+          if-no-files-found: warn
+      - name: Build container from verified source
         run: docker build --tag energycore-platform:${{ github.sha }} .
-      - name: Publish tested backend package and reports
+      - name: Publish tested backend package
         uses: actions/upload-artifact@v7
         with:
           name: energycore-platform-${{ github.sha }}
-          path: |
-            target/*.jar
-            target/surefire-reports
+          path: target/*.jar
           if-no-files-found: error
 
   deploy:
+    name: CD - Cloud Run when enabled
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.GCP_DEPLOY_ENABLED == 'true'
     needs: verify
     runs-on: ubuntu-latest
@@ -58,8 +65,10 @@ jobs:
             --max-instances=1
             --memory=512Mi
             --cpu=1
-      - name: Verify deployed health endpoint
+      - name: Verify public API health status is UP
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --retry 10 --retry-delay 3 "${{ steps.deploy.outputs.url }}/actuator/health"
+          curl --fail --silent --show-error --retry 10 --retry-delay 3 --max-time 30 \
+            "${{ steps.deploy.outputs.url }}/api/v1/health" \
+            | python3 -c 'import json, sys; payload = json.load(sys.stdin); sys.exit(0 if isinstance(payload, dict) and payload.get("status") == "UP" else "Health response must contain status=UP")'

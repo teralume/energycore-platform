@@ -49,15 +49,20 @@ Feature: Reporting and Energy Goals
 {"deviceId":{device},"deviceName":"Report Device","watts":90}
       """
     And the response status code is 200
+    And the date of response field "recordedAt" is remembered as "readingDate"
     And the client sends a POST request to "/reports" with body:
       """
-{"startDate":"2026-10-01","endDate":"2026-10-31"}
+{"startDate":"{readingDate}","endDate":"{readingDate}"}
       """
     And the response status code is 201
-    And the client sends a GET request to "/reports"
-    And the first response item is remembered as "report"
+    And the response body contains "startDate" equal to "{readingDate}"
+    And the response body contains "endDate" equal to "{readingDate}"
+    And the last created resource is remembered as "report"
     When the client sends a DELETE request to "/reports/{report}"
     Then the response status code is 204
+    And the client sends a GET request to "/reports"
+    And the response status code is 200
+    And the response body is a list with 0 items
 
   Scenario: Exporting energy readings as CSV
     Given the client sends a POST request to "/energy-readings" with body:
