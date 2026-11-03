@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,6 +68,9 @@ public class CommonHttpSteps {
         String result = value;
         for (var entry : ctx.ids.entrySet()) {
             result = result.replace("{" + entry.getKey() + "}", entry.getValue().toString());
+        }
+        for (var entry : ctx.values.entrySet()) {
+            result = result.replace("{" + entry.getKey() + "}", entry.getValue());
         }
         if (ctx.lastCreatedId != null) {
             result = result.replace("{last}", ctx.lastCreatedId.toString());
@@ -165,6 +169,13 @@ public class CommonHttpSteps {
     public void rememberLastCreatedResource(String alias) {
         assertThat(ctx.lastCreatedId).as("last created resource id").isNotNull();
         ctx.ids.put(alias, ctx.lastCreatedId);
+    }
+
+    @Given("the date of response field {string} is remembered as {string}")
+    public void rememberResponseDate(String field, String alias) throws Exception {
+        JsonNode value = mapper.readTree(ctx.lastResponse.body()).path(field);
+        assertThat(value.isTextual()).as("timestamp field %s", field).isTrue();
+        ctx.values.put(alias, LocalDateTime.parse(value.asText()).toLocalDate().toString());
     }
 
     @Given("the first response item is remembered as {string}")
