@@ -4,12 +4,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -33,14 +35,25 @@ public class SecurityConfig {
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/reset-password"),
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/sign-out")
         );
-        RequestMatcher bearerRequest = request -> {
+        RequestMatcher requiresCsrfToken = request -> {
+            if (!CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)) {
+                return false;
+            }
+            // Authentication is stateless. Bearer credentials are supplied explicitly by the client.
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-            return header != null && header.startsWith("Bearer ") && header.length() > 7;
+            if (header != null && header.startsWith("Bearer ") && header.length() > 7) {
+                return false;
+            }
+            // Anonymous bootstrap calls accept JSON. Browser forms carrying cookies still need a token.
+            String contentType = request.getContentType();
+            boolean json = contentType != null
+                    && MediaType.APPLICATION_JSON_VALUE.equalsIgnoreCase(contentType.split(";", 2)[0].trim());
+            return !publicAuth.matches(request) || (request.getCookies() != null && !json);
         };
         return http
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.ignoringRequestMatchers(publicAuth, bearerRequest))
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(requiresCsrfToken))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(publicAuth).permitAll()
@@ -51,7 +64,8 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs",
-                                "/v3/api-docs/**"
+                                "/v3/api-docs/**",
+                                "/api/v1/auth/me"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
