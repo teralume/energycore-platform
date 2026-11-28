@@ -7,57 +7,39 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 @Component
 @Profile("dev")
 @RequiredArgsConstructor
 public class DeviceControlSchemaRepairService implements ApplicationRunner {
 
-    private static final String DEVICES_TABLE = "devices";
-    private static final String STATUS_CONSTRAINT = "devices_status_check";
-
     private final JdbcTemplate jdbcTemplate;
 
     @Override
     public void run(ApplicationArguments args) {
-        if (!tableExists(DEVICES_TABLE)) {
-            return;
-        }
-
-        dropStatusCheckConstraints();
+        // One statement keeps the old constraints if PostgreSQL rejects the replacement.
         jdbcTemplate.execute("""
-                alter table devices
-                add constraint devices_status_check
-                check (status in ('ON', 'OFF', 'MAINTENANCE', 'REMOVED'))
+                DO $repair$
+                DECLARE
+                    existing_name name;
+                BEGIN
+                    IF to_regclass('public.devices') IS NULL THEN
+                        RETURN;
+                    END IF;
+                    FOR existing_name IN
+                        SELECT con.conname
+                        FROM pg_constraint con
+                        JOIN pg_attribute col ON col.attrelid = con.conrelid
+                        WHERE con.conrelid = 'public.devices'::regclass
+                          AND con.contype = 'c'
+                          AND col.attname = 'status'
+                          AND col.attnum = ANY(con.conkey)
+                    LOOP
+                        EXECUTE format('ALTER TABLE public.devices DROP CONSTRAINT %I', existing_name);
+                    END LOOP;
+                    ALTER TABLE public.devices ADD CONSTRAINT devices_status_check
+                        CHECK (status IN ('ON', 'OFF', 'MAINTENANCE', 'REMOVED'));
+                END
+                $repair$
                 """);
-    }
-
-    private boolean tableExists(String tableName) {
-        Boolean exists = jdbcTemplate.queryForObject(
-                "select to_regclass(?) is not null",
-                Boolean.class,
-                "public." + tableName
-        );
-        return Boolean.TRUE.equals(exists);
-    }
-
-    private void dropStatusCheckConstraints() {
-        List<String> constraintNames = jdbcTemplate.queryForList("""
-                select con.conname
-                from pg_constraint con
-                join pg_class rel on rel.oid = con.conrelid
-                where rel.relname = ?
-                  and con.contype = 'c'
-                  and pg_get_constraintdef(con.oid) ilike '%status%'
-                """, String.class, DEVICES_TABLE);
-
-        constraintNames.forEach(constraintName ->
-                jdbcTemplate.execute("alter table devices drop constraint if exists " + quoteIdentifier(constraintName))
-        );
-    }
-
-    private String quoteIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 }

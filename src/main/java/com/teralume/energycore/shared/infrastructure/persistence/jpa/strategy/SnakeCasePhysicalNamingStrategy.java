@@ -42,7 +42,7 @@ public class SnakeCasePhysicalNamingStrategy extends PhysicalNamingStrategyStand
     private String toSnakeCase(String value) {
         return value
                 .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
-                .replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+                .replaceAll("(?<=[A-Z])(?=[A-Z][a-z])", "_")
                 .replace('-', '_')
                 .toLowerCase();
     }
