@@ -21,22 +21,37 @@ class AuthenticationCsrfTest {
     private final HttpClient client = HttpClient.newHttpClient();
 
     @Test
-    void browserFormWithCookiesRequiresCsrfToken() throws Exception {
-        assertEquals(403, postSignOut("application/x-www-form-urlencoded", true));
+    void cookieRequestsWithUnknownProvenanceRequireTheSpringToken() throws Exception {
+        assertEquals(403, postSignOut("Cookie", "preference=test"));
+        assertEquals(403, postSignOut("Sec-Fetch-Site", "same-site", "Cookie", "preference=test"));
+        assertEquals(403, postSignOut("Referer", "https://example.org/"));
     }
 
     @Test
-    void jsonAndStatelessClientsCanUseThePublicSignOutContract() throws Exception {
-        assertEquals(200, postSignOut("application/json; charset=UTF-8", true));
-        assertEquals(200, postSignOut("application/x-www-form-urlencoded", false));
+    void explicitlyAllowedFrontendAndSameOriginBrowserCanWrite() throws Exception {
+        assertEquals(200, postSignOut("Origin", "http://localhost:4200", "Cookie", "preference=test"));
+        assertEquals(200, postSignOut("Origin", "http://localhost:" + port, "Cookie", "preference=test"));
+        assertEquals(200, postSignOut("Sec-Fetch-Site", "same-origin", "Cookie", "preference=test"));
     }
 
-    private int postSignOut(String contentType, boolean withCookie) throws Exception {
+    @Test
+    void untrustedOrOpaqueBrowserOriginsAreRejected() throws Exception {
+        assertEquals(403, postSignOut("Origin", "https://example.org"));
+        assertEquals(403, postSignOut("Origin", "null"));
+        assertEquals(403, postSignOut("Sec-Fetch-Site", "cross-site"));
+    }
+
+    @Test
+    void nativeClientsCanUseThePublicSignOutContract() throws Exception {
+        assertEquals(200, postSignOut());
+    }
+
+    private int postSignOut(String... headers) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/sign-out"))
-                .header("Content-Type", contentType)
+                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.noBody());
-        if (withCookie) {
-            request.header("Cookie", "preference=test");
+        if (headers.length > 0) {
+            request.headers(headers);
         }
         return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
