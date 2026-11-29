@@ -15,6 +15,10 @@ public class CorsConfig {
         this.allowedOrigins = StringUtils.commaDelimitedListToStringArray(allowedOrigins);
     }
 
+    public boolean explicitlyAllowsOrigin(String origin) {
+        return java.util.Arrays.asList(allowedOrigins).contains(origin);
+    }
+
     @Bean
     public WebMvcConfigurer corsConfigurer() {
         return new WebMvcConfigurer() {

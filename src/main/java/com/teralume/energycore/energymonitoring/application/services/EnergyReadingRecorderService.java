@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -48,7 +49,7 @@ public class EnergyReadingRecorderService {
         }
 
         if (previousStatus == DeviceStatus.ON) {
-            closeUsage(device, LocalDateTime.now());
+            closeUsage(device, ZonedDateTime.now());
         }
     }
 
@@ -58,9 +59,9 @@ public class EnergyReadingRecorderService {
             return null;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now();
         EnergyDeviceUsageState state = usageStateRepository.findByDeviceId(device.getId())
-                .orElseGet(() -> startUsage(device, now));
+                .orElseGet(() -> startUsage(device, now.toLocalDateTime()));
 
         return recordUsageSince(device, state, now, true);
     }
@@ -71,10 +72,10 @@ public class EnergyReadingRecorderService {
             return null;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now();
         int normalizedMinimumSeconds = Math.max(1, Math.min(MAX_SAMPLE_SECONDS, minimumSeconds));
         EnergyDeviceUsageState state = usageStateRepository.findByDeviceId(device.getId())
-                .orElseGet(() -> startUsage(device, now.minusSeconds(normalizedMinimumSeconds)));
+                .orElseGet(() -> startUsage(device, now.minusSeconds(normalizedMinimumSeconds).toLocalDateTime()));
         LocalDateTime lastRecordedAt = state.getLastRecordedAt() != null
                 ? state.getLastRecordedAt()
                 : state.getStartedAt();
@@ -83,7 +84,7 @@ public class EnergyReadingRecorderService {
             return null;
         }
 
-        long totalUsageSeconds = Math.max(0, Duration.between(lastRecordedAt, now).getSeconds());
+        long totalUsageSeconds = Duration.between(lastRecordedAt.atZone(now.getZone()), now).getSeconds();
 
         if (totalUsageSeconds < normalizedMinimumSeconds) {
             return null;
@@ -94,7 +95,7 @@ public class EnergyReadingRecorderService {
 
     @Transactional
     public EnergyReading closeUsage(Device device) {
-        return closeUsage(device, LocalDateTime.now());
+        return closeUsage(device, ZonedDateTime.now());
     }
 
     private EnergyDeviceUsageState startUsage(Device device, LocalDateTime now) {
@@ -109,7 +110,7 @@ public class EnergyReadingRecorderService {
                 });
     }
 
-    private EnergyReading closeUsage(Device device, LocalDateTime now) {
+    private EnergyReading closeUsage(Device device, ZonedDateTime now) {
         return usageStateRepository.findByDeviceId(device.getId())
                 .map(state -> {
                     EnergyReading reading = recordUsageSince(device, state, now, false);
@@ -122,7 +123,7 @@ public class EnergyReadingRecorderService {
     private EnergyReading recordUsageSince(
             Device device,
             EnergyDeviceUsageState state,
-            LocalDateTime now,
+            ZonedDateTime now,
             boolean keepStateOpen
     ) {
         LocalDateTime lastRecordedAt = state.getLastRecordedAt() != null
@@ -130,13 +131,13 @@ public class EnergyReadingRecorderService {
                 : state.getStartedAt();
 
         if (lastRecordedAt == null) {
-            state.setStartedAt(now);
-            state.setLastRecordedAt(now);
+            state.setStartedAt(now.toLocalDateTime());
+            state.setLastRecordedAt(now.toLocalDateTime());
             usageStateRepository.save(state);
             return null;
         }
 
-        long totalUsageSeconds = Math.max(0, Duration.between(lastRecordedAt, now).getSeconds());
+        long totalUsageSeconds = Duration.between(lastRecordedAt.atZone(now.getZone()), now).getSeconds();
 
         if (totalUsageSeconds <= 0) {
             return null;
@@ -144,7 +145,7 @@ public class EnergyReadingRecorderService {
 
         BigDecimal watts = calculateWatts(device);
         EnergyReading savedReading = null;
-        LocalDateTime cursor = lastRecordedAt;
+        ZonedDateTime cursor = lastRecordedAt.atZone(now.getZone());
         long remainingSeconds = totalUsageSeconds;
 
         while (remainingSeconds > 0) {
@@ -161,7 +162,7 @@ public class EnergyReadingRecorderService {
                     kilowattHours,
                     calculateEstimatedCost(kilowattHours),
                     sampleSeconds,
-                    cursor
+                    cursor.toLocalDateTime()
             );
 
             savedReading = energyReadingRepository.save(reading);
@@ -170,7 +171,7 @@ public class EnergyReadingRecorderService {
         }
 
         if (keepStateOpen) {
-            state.setLastRecordedAt(now);
+            state.setLastRecordedAt(now.toLocalDateTime());
             usageStateRepository.save(state);
         }
 
