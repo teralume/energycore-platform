@@ -10,7 +10,6 @@ import com.teralume.energycore.energymonitoring.interfaces.rest.resources.Energy
 import com.teralume.energycore.notifications.domain.repositories.AlertRepository;
 import com.teralume.energycore.shared.application.events.DomainEventPublisher;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockMakers;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -23,7 +22,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class EnergyDashboardPowerTest {
     @Test
@@ -111,23 +109,19 @@ class EnergyDashboardPowerTest {
     }
 
     private EnergyDashboardSummaryResource summary(List<Device> devices, List<EnergyReading> readings) {
-        EnergyReadingRepository repository = testMock(EnergyReadingRepository.class);
-        DeviceRepository deviceRepository = testMock(DeviceRepository.class);
-        AlertRepository alerts = testMock(AlertRepository.class);
-        EnergySamplingSettingsService settings = testMock(EnergySamplingSettingsService.class);
+        EnergyReadingRepository repository = mock(EnergyReadingRepository.class);
+        DeviceRepository deviceRepository = mock(DeviceRepository.class);
+        AlertRepository alerts = mock(AlertRepository.class);
+        EnergySamplingSettingsService settings = mock(EnergySamplingSettingsService.class);
         when(deviceRepository.findByUserId(42L)).thenReturn(devices);
         when(repository.findByUserIdAndRecordedAtBetweenOrderByRecordedAtDesc(eq(42L), any(), any())).thenReturn(readings);
         when(alerts.findByUserIdAndActiveTrue(42L)).thenReturn(List.of());
         when(settings.getSampleSeconds()).thenReturn(15);
         return new EnergyMonitoringApplicationService(repository, deviceRepository, alerts,
-                testMock(EnergyReadingRecorderService.class), settings, testMock(DomainEventPublisher.class))
+                mock(EnergyReadingRecorderService.class), settings, mock(DomainEventPublisher.class))
                 .getDashboardSummary(42L);
     }
 
-    private <T> T testMock(Class<T> type) {
-        // These collaborators do not require JVM agent attachment or final-class mocking.
-        return mock(type, withSettings().mockMaker(MockMakers.SUBCLASS));
-    }
 
     private Device device(Long id, String room, String power, DeviceStatus status) {
         Device device = new Device();
