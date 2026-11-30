@@ -147,4 +147,6 @@ class EnergyDashboardPowerTest {
         reading.setStatus(EnergyReadingStatus.NORMAL);
         return reading;
     }
+
+    // Prueba de flujo
 }
